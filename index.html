@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ASCII Waves — Interactive Generative Art</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --panel: #141416;
+      --panel-border: rgba(255, 255, 255, 0.08);
+      --text: #e6e9ef;
+      --muted: #8b92a2;
+      --accent: #5ce1e6;
+      --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Main Stage */
+    .stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      gap: 14px;
+      transition: padding 0.35s ease;
+    }
+
+    .stage.cinema {
+      padding: 0;
+      gap: 0;
+    }
+
+    /* Reel Frame Wrapper */
+    .reel-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      width: min(100%, 490px);
+      height: min(100%, 920px);
+      transition: width 0.35s ease, height 0.35s ease, max-width 0.35s ease;
+    }
+
+    .stage.cinema .reel-shell {
+      width: 100%;
+      height: 100%;
+      gap: 0;
+    }
+
+    /* ASCII Canvas Card */
+    .canvas-wrap {
+      position: relative;
+      width: 100%;
+      flex: 1 1 70%;
+      min-height: 280px;
+      background: #000000;
+      border-radius: 10px;
+      overflow: hidden;
+      cursor: crosshair;
+      box-shadow: 0 0 80px rgba(32, 178, 196, 0.08);
+    }
+
+    .stage.cinema .canvas-wrap {
+      border-radius: 0;
+      flex: 1 1 100%;
+      box-shadow: none;
+    }
+
+    canvas#ascii {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .hint-badge {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(8, 12, 16, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(8px);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: rgba(220, 238, 245, 0.78);
+      letter-spacing: 0.02em;
+      pointer-events: none;
+      opacity: 0.9;
+      transition: opacity 0.6s ease;
+    }
+
+    .hint-badge.hide {
+      opacity: 0;
+    }
+
+    /* macOS Code Editor Window */
+    .code-window {
+      width: 100%;
+      flex: 0 0 232px;
+      background: linear-gradient(180deg, #1b1c1f 0%, #141517 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      transition: opacity 0.3s ease, transform 0.35s ease, flex-basis 0.35s ease;
+    }
+
+    .stage.cinema .code-window {
+      display: none;
+    }
+
+    .code-header {
+      height: 36px;
+      padding: 0 14px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.025);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      user-select: none;
+    }
+
+    .traffic-lights {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+    .dot.red { background: #ff5f57; }
+    .dot.yellow { background: #febc2e; }
+    .dot.green { background: #28c840; }
+
+    .file-title {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #c5cad3;
+      letter-spacing: 0.01em;
+    }
+
+    .file-icon {
+      width: 12px;
+      height: 14px;
+      border-radius: 2px;
+      background: #4ea1f3;
+      position: relative;
+      display: inline-block;
+    }
+    .file-icon::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 4px;
+      height: 4px;
+      background: #1b1c1f;
+      border-bottom-left-radius: 2px;
+    }
+
+    .header-actions {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: #7c8496;
+      font-size: 12px;
+    }
+
+    .code-body {
+      flex: 1;
+      padding: 12px 14px;
+      overflow-y: auto;
+      overflow-x: hidden;
+      font-family: var(--font-mono);
+      font-size: 12.6px;
+      line-height: 1.56;
+      scrollbar-width: none;
+    }
+
+    .code-body::-webkit-scrollbar {
+      display: none;
+    }
+
+    .code-line {
+      display: flex;
+      white-space: pre;
+      min-height: 1.56em;
+    }
+
+    .line-num {
+      width: 28px;
+      flex-shrink: 0;
+      color: #525965;
+      text-align: right;
+      padding-right: 12px;
+      user-select: none;
+    }
+
+    .line-code {
+      flex: 1;
+    }
+
+    /* Syntax Highlighting (matching reel vibe) */
+    .tok-kw { color: #c678dd; }
+    .tok-fn { color: #e5c07b; }
+    .tok-id { color: #61afef; }
+    .tok-const { color: #56b6c2; }
+    .tok-num { color: #d19a66; }
+    .tok-str { color: #e8b595; }
+    .tok-op { color: #abb2bf; }
+    .tok-plain { color: #d7dce5; }
+    .tok-def { color: #e5e9f0; }
+
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.15em;
+      background: #e5e9f0;
+      vertical-align: -2px;
+      margin-left: 1px;
+      animation: blink 1s steps(2, start) infinite;
+    }
+
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Floating Minimal Toolbar */
+    .toolbar {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .tool-btn {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(16, 18, 22, 0.72);
+      backdrop-filter: blur(10px);
+      color: #d9e0ea;
+      font-size: 12px;
+      font-family: inherit;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.2s ease, border-color 0.2s ease, transform 0.12s ease;
+    }
+
+    .tool-btn:hover {
+      background: rgba(34, 39, 48, 0.88);
+      border-color: rgba(92, 225, 230, 0.45);
+    }
+
+    .tool-btn:active {
+      transform: scale(0.96);
+    }
+
+    .tool-btn.active {
+      border-color: rgba(92, 225, 230, 0.75);
+      color: #7ff0f5;
+      background: rgba(14, 42, 48, 0.78);
+    }
+
+    /* Collapsible Controls Drawer */
+    .controls-panel {
+      position: fixed;
+      top: 56px;
+      right: 14px;
+      width: 268px;
+      background: rgba(15, 17, 21, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      backdrop-filter: blur(16px);
+      padding: 14px;
+      z-index: 19;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transform: translateY(-8px) scale(0.98);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .controls-panel.open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    .ctrl-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.09em;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .palette-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .palette-chip {
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.03);
+      color: #d6dce6;
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      transition: border-color 0.18s, background 0.18s;
+    }
+
+    .palette-chip:hover {
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    .palette-chip.selected {
+      border-color: rgba(92, 225, 230, 0.8);
+      background: rgba(92, 225, 230, 0.1);
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: #67f0f5;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(103, 240, 245, 0.7);
+    }
+
+    .panel-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding-top: 2px;
+    }
+
+    .mini-btn {
+      padding: 7px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.05);
+      color: #dde3ec;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background 0.18s, border-color 0.18s;
+    }
+
+    .mini-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .status-foot {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: #6b7382;
+      display: flex;
+      justify-content: space-between;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      padding-top: 8px;
+    }
+
+    @media (max-width: 560px) {
+      .stage { padding: 8px; gap: 8px; }
+      .code-window { flex-basis: 196px; }
+      .code-body { font-size: 11.2px; }
+      .toolbar { top: 8px; right: 8px; }
+      .tool-btn { height: 28px; padding: 0 9px; font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Floating Minimal Controls -->
+  <div class="toolbar">
+    <button class="tool-btn" id="btnAudio" title="Toggle ambient ocean waves sound">Sound</button>
+    <button class="tool-btn" id="btnCinema" title="Expand to full-screen ocean">Cinema</button>
+    <button class="tool-btn" id="btnControls" title="Customize waves">Controls</button>
+  </div>
+
+  <!-- Collapsible Drawer -->
+  <div class="controls-panel" id="controlsPanel">
+    <div>
+      <div class="ctrl-title"><span>Palette</span></div>
+      <div class="palette-grid" id="paletteGrid"></div>
+    </div>
+
+    <div class="slider-row">
+      <div class="ctrl-title"><span>Wave Speed</span><span id="valSpeed">1.0x</span></div>
+      <input type="range" id="rngSpeed" min="0.2" max="2.4" step="0.05" value="1.0" />
+    </div>
+
+    <div class="slider-row">
+      <div class="ctrl-title"><span>Foam Intensity</span><span id="valFoam">1.15</span></div>
+      <input type="range" id="rngFoam" min="0.5" max="1.9" step="0.05" value="1.15" />
+    </div>
+
+    <div class="slider-row">
+      <div class="ctrl-title"><span>Bloom Glow</span><span id="valGlow">0.78</span></div>
+      <input type="range" id="rngGlow" min="0.0" max="1.35" step="0.05" value="0.78" />
+    </div>
+
+    <div class="slider-row">
+      <div class="ctrl-title"><span>Shore Angle</span><span id="valAngle">42°</span></div>
+      <input type="range" id="rngAngle" min="-30" max="75" step="1" value="42" />
+    </div>
+
+    <div class="panel-actions">
+      <button class="mini-btn" id="btnPause">Pause</button>
+      <button class="mini-btn" id="btnReplay">Replay Code</button>
+    </div>
+
+    <div class="status-foot">
+      <span id="fpsLabel">60 FPS</span>
+      <span id="gridLabel">135 × 160</span>
+    </div>
+  </div>
+
+  <!-- Main Reel Stage -->
+  <main class="stage" id="stage">
+    <section class="reel-shell">
+      <div class="canvas-wrap" id="canvasWrap">
+        <canvas id="ascii"></canvas>
+        <div class="hint-badge" id="hintBadge">Drag on ocean to ripple · Click for splash</div>
+      </div>
+
+      <div class="code-window" id="codeWindow">
+        <div class="code-header">
+          <div class="traffic-lights">
+            <span class="dot red"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+          </div>
+          <div class="file-title">
+            <span class="file-icon"></span>
+            <span>waves.py</span>
+          </div>
+          <div class="header-actions">
+            <span>◫</span>
+            <span>•••</span>
+          </div>
+        </div>
+        <div class="code-body" id="codeBody"></div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      // Exact ramp inspired by the reel
+      const FOAM = " .:~+ox008@";
+      const SAND_CHARS = " .,:;~";
+      const LOOP_SECONDS = 14;
+
+      // Color Palettes (Reel default = Shore)
+      const PALETTES = {
+        shore: {
+          name: "Shore",
+          swatch: "linear-gradient(135deg, #0b4f5c, #d9faff 48%, #c97f2b)",
+          deepSea: [6, 22, 34],
+          midSea: [18, 92, 112],
+          shallowSea: [68, 210, 224],
+          foamCore: [248, 255, 255],
+          foamTint: [152, 232, 240],
+          wetSand: [56, 36, 18],
+          midSand: [158, 98, 38],
+          drySand: [228, 152, 62],
+          sandGlint: [255, 216, 148]
+        },
+        biolum: {
+          name: "Biolum",
+          swatch: "linear-gradient(135deg, #080b2a, #2ef8ff 50%, #3a2359)",
+          deepSea: [6, 8, 28],
+          midSea: [18, 58, 138],
+          shallowSea: [38, 232, 255],
+          foamCore: [232, 255, 255],
+          foamTint: [108, 215, 255],
+          wetSand: [24, 18, 42],
+          midSand: [58, 40, 96],
+          drySand: [108, 72, 154],
+          sandGlint: [176, 156, 255]
+        },
+        sunset: {
+          name: "Sunset",
+          swatch: "linear-gradient(135deg, #1b1538, #ff9966 50%, #8a3644)",
+          deepSea: [18, 14, 38],
+          midSea: [74, 48, 96],
+          shallowSea: [245, 134, 112],
+          foamCore: [255, 242, 228],
+          foamTint: [255, 188, 158],
+          wetSand: [52, 24, 30],
+          midSand: [148, 66, 52],
+          drySand: [226, 124, 72],
+          sandGlint: [255, 214, 158]
+        },
+        moon: {
+          name: "Moonlight",
+          swatch: "linear-gradient(135deg, #070d16, #b8d2ec 50%, #2b323d)",
+          deepSea: [6, 11, 20],
+          midSea: [28, 48, 74],
+          shallowSea: [110, 152, 192],
+          foamCore: [242, 248, 255],
+          foamTint: [164, 198, 228],
+          wetSand: [22, 26, 32],
+          midSand: [62, 68, 78],
+          drySand: [118, 126, 138],
+          sandGlint: [198, 212, 228]
+        }
+      };
+
+      // State
+      const state = {
+        palette: "shore",
+        speed: 1.0,
+        foam: 1.15,
+        glow: 0.78,
+        angleDeg: 42,
+        paused: false,
+        cinema: false,
+        audioOn: false,
+        simTime: 2.3
+      };
+
+      // Interactive Ripples
+      const ripples = [];
+      let pointerDown = false;
+      let lastRippleTime = 0;
+
+      // DOM
+      const stage = document.getElementById("stage");
+      const canvasWrap = document.getElementById("canvasWrap");
+      const canvas = document.getElementById("ascii");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const glowCanvas = document.createElement("canvas");
+      const glowCtx = glowCanvas.getContext("2d");
+      const crispCanvas = document.createElement("canvas");
+      const crispCtx = crispCanvas.getContext("2d");
+
+      const hintBadge = document.getElementById("hintBadge");
+      const codeBody = document.getElementById("codeBody");
+      const controlsPanel = document.getElementById("controlsPanel");
+      const paletteGrid = document.getElementById("paletteGrid");
+      const fpsLabel = document.getElementById("fpsLabel");
+      const gridLabel = document.getElementById("gridLabel");
+
+      // Fast deterministic hash & smooth value noise (2D)
+      function hash2(x, y) {
+        const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+        return s - Math.floor(s);
+      }
+
+      function noise2(x, y) {
+        const ix = Math.floor(x);
+        const iy = Math.floor(y);
+        const fx = x - ix;
+        const fy = y - iy;
+        const ux = fx * fx * (3 - 2 * fx);
+        const uy = fy * fy * (3 - 2 * fy);
+        const a = hash2(ix, iy);
+        const b = hash2(ix + 1, iy);
+        const c = hash2(ix, iy + 1);
+        const d = hash2(ix + 1, iy + 1);
+        return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+      }
+
+      function fbm(x, y) {
+        let v = 0;
+        let a = 0.5;
+        for (let i = 0; i < 4; i++) {
+          v += a * noise2(x, y);
+          x = x * 2.07 + 17.3;
+          y = y * 2.03 + 9.1;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      // Ridged noise for organic lacy foam web
+      function lace(x, y) {
+        const n1 = Math.abs(noise2(x, y) * 2 - 1);
+        const n2 = Math.abs(noise2(x * 2.1 + 5.2, y * 2.1 + 1.7) * 2 - 1);
+        return Math.pow(1 - Math.min(1, n1 * 0.65 + n2 * 0.35), 2.3);
+      }
+
+      function clamp(x, a, b) {
+        return x < a ? a : x > b ? b : x;
+      }
+
+      function smoothstep(e0, e1, x) {
+        const t = clamp((x - e0) / (e1 - e0), 0, 1);
+        return t * t * (3 - 2 * t);
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function mixRgb(c1, c2, t) {
+        return [
+          (c1[0] + (c2[0] - c1[0]) * t) | 0,
+          (c1[1] + (c2[1] - c1[1]) * t) | 0,
+          (c1[2] + (c2[2] - c1[2]) * t) | 0
+        ];
+      }
+
+      // Sizing & Grid
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let viewW = 460;
+      let viewH = 560;
+      let cols = 92;
+      let rows = 86;
+      let cellW = 5;
+      let cellH = 6.5;
+
+      function resize() {
+        const rect = canvasWrap.getBoundingClientRect();
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        viewW = Math.max(240, Math.floor(rect.width));
+        viewH = Math.max(240, Math.floor(rect.height));
+
+        canvas.width = Math.floor(viewW * dpr);
+        canvas.height = Math.floor(viewH * dpr);
+        crispCanvas.width = canvas.width;
+        crispCanvas.height = canvas.height;
+
+        // Downscaled glow buffer for silky 60 FPS bloom
+        glowCanvas.width = Math.max(64, Math.floor(viewW * 0.32));
+        glowCanvas.height = Math.max(64, Math.floor(viewH * 0.32));
+
+        // Choose crisp readable monospace cell density like the reel
+        const targetCell = state.cinema ? 6.2 : 4.7;
+        cellW = Math.max(4.0, Math.min(7.5, targetCell));
+        cellH = cellW * 1.15;
+        cols = Math.max(42, Math.floor(viewW / cellW));
+        rows = Math.max(36, Math.floor(viewH / cellH));
+        gridLabel.textContent = `${cols} × ${rows}`;
+      }
+
+      window.addEventListener("resize", resize);
+
+      // Build Palette Selector UI
+      Object.entries(PALETTES).forEach(([key, p]) => {
+        const btn = document.createElement("button");
+        btn.className = "palette-chip" + (key === state.palette ? " selected" : "");
+        btn.dataset.key = key;
+        btn.innerHTML = `<span class="swatch" style="background:${p.swatch}"></span><span>${p.name}</span>`;
+        btn.addEventListener("click", () => {
+          state.palette = key;
+          document.querySelectorAll(".palette-chip").forEach(el => {
+            el.classList.toggle("selected", el.dataset.key === key);
+          });
+        });
+        paletteGrid.appendChild(btn);
+      });
+
+      // Controls wiring
+      const btnControls = document.getElementById("btnControls");
+      const btnCinema = document.getElementById("btnCinema");
+      const btnAudio = document.getElementById("btnAudio");
+      const btnPause = document.getElementById("btnPause");
+      const btnReplay = document.getElementById("btnReplay");
+
+      btnControls.addEventListener("click", () => {
+        controlsPanel.classList.toggle("open");
+        btnControls.classList.toggle("active");
+      });
+
+      btnCinema.addEventListener("click", () => {
+        state.cinema = !state.cinema;
+        stage.classList.toggle("cinema", state.cinema);
+        btnCinema.classList.toggle("active", state.cinema);
+        btnCinema.textContent = state.cinema ? "Reel View" : "Cinema";
+        setTimeout(resize, 20);
+        setTimeout(resize, 370);
+      });
+
+      btnPause.addEventListener("click", () => {
+        state.paused = !state.paused;
+        btnPause.textContent = state.paused ? "Play" : "Pause";
+      });
+
+      document.getElementById("rngSpeed").addEventListener("input", e => {
+        state.speed = parseFloat(e.target.value);
+        document.getElementById("valSpeed").textContent = `${state.speed.toFixed(2)}x`;
+      });
+
+      document.getElementById("rngFoam").addEventListener("input", e => {
+        state.foam = parseFloat(e.target.value);
+        document.getElementById("valFoam").textContent = state.foam.toFixed(2);
+      });
+
+      document.getElementById("rngGlow").addEventListener("input", e => {
+        state.glow = parseFloat(e.target.value);
+        document.getElementById("valGlow").textContent = state.glow.toFixed(2);
+      });
+
+      document.getElementById("rngAngle").addEventListener("input", e => {
+        state.angleDeg = parseFloat(e.target.value);
+        document.getElementById("valAngle").textContent = `${Math.round(state.angleDeg)}°`;
+      });
+
+      // Interactive Pointer Ripples
+      function addRipple(clientX, clientY, power = 1.0) {
+        const rect = canvasWrap.getBoundingClientRect();
+        const u = (clientX - rect.left) / rect.width;
+        const v = (clientY - rect.top) / rect.height;
+        ripples.push({ u, v, born: state.simTime, power });
+        if (ripples.length > 10) ripples.shift();
+        hintBadge.classList.add("hide");
+      }
+
+      canvasWrap.addEventListener("pointerdown", e => {
+        pointerDown = true;
+        addRipple(e.clientX, e.clientY, 1.35);
+        lastRippleTime = performance.now();
+      });
+
+      canvasWrap.addEventListener("pointermove", e => {
+        if (!pointerDown) return;
+        const now = performance.now();
+        if (now - lastRippleTime > 85) {
+          addRipple(e.clientX, e.clientY, 0.85);
+          lastRippleTime = now;
+        }
+      });
+
+      window.addEventListener("pointerup", () => {
+        pointerDown = false;
+      });
+
+      // Ambient Ocean Waves + Soft Rain (Web Audio API - zero external files)
+      let audioCtx = null;
+      let masterGain = null;
+
+      function initAudio() {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContext) return false;
+        audioCtx = new AudioContext();
+
+        const bufferSize = audioCtx.sampleRate * 4;
+        const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = noiseBuffer.getChannelData(0);
+        let lastOut = 0.0;
+        // Pink-brownish ocean noise
+        for (let i = 0; i < bufferSize; i++) {
+          const white = Math.random() * 2 - 1;
+          data[i] = (lastOut + 0.024 * white) / 1.024;
+          lastOut = data[i];
+          data[i] *= 2.8;
+        }
+
+        const surfSrc = audioCtx.createBufferSource();
+        surfSrc.buffer = noiseBuffer;
+        surfSrc.loop = true;
+
+        const surfFilter = audioCtx.createBiquadFilter();
+        surfFilter.type = "lowpass";
+        surfFilter.frequency.value = 420;
+        surfFilter.Q.value = 0.7;
+
+        const surfGain = audioCtx.createGain();
+        surfGain.gain.value = 0.25;
+
+        // Slow rolling wave LFO
+        const lfo = audioCtx.createOscillator();
+        lfo.type = "sine";
+        lfo.frequency.value = 0.14;
+        const lfoFilterDepth = audioCtx.createGain();
+        lfoFilterDepth.gain.value = 340;
+        const lfoGainDepth = audioCtx.createGain();
+        lfoGainDepth.gain.value = 0.16;
+
+        lfo.connect(lfoFilterDepth);
+        lfoFilterDepth.connect(surfFilter.frequency);
+        lfo.connect(lfoGainDepth);
+        lfoGainDepth.connect(surfGain.gain);
+
+        // Delicate high rain hiss
+        const rainBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const rData = rainBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          rData[i] = (Math.random() * 2 - 1) * 0.18;
+        }
+        const rainSrc = audioCtx.createBufferSource();
+        rainSrc.buffer = rainBuffer;
+        rainSrc.loop = true;
+
+        const rainFilter = audioCtx.createBiquadFilter();
+        rainFilter.type = "bandpass";
+        rainFilter.frequency.value = 2600;
+        rainFilter.Q.value = 0.6;
+
+        const rainGain = audioCtx.createGain();
+        rainGain.gain.value = 0.075;
+
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.001;
+
+        surfSrc.connect(surfFilter).connect(surfGain).connect(masterGain);
+        rainSrc.connect(rainFilter).connect(rainGain).connect(masterGain);
+        masterGain.connect(audioCtx.destination);
+
+        surfSrc.start();
+        rainSrc.start();
+        lfo.start();
+        return true;
+      }
+
+      btnAudio.addEventListener("click", async () => {
+        if (!audioCtx) {
+          const ok = initAudio();
+          if (!ok) return;
+        }
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
+        state.audioOn = !state.audioOn;
+        const now = audioCtx.currentTime;
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.linearRampToValueAtTime(state.audioOn ? 0.55 : 0.0001, now + 0.5);
+        btnAudio.classList.toggle("active", state.audioOn);
+        btnAudio.textContent = state.audioOn ? "Sound On" : "Sound";
+      });
+
+      // Live-typing Python code window (exact reel code!)
+      const CODE_LINES = [
+        'from shore import beach, drift, sea',
+        '',
+        'FPS = 60',
+        'SECONDS = 14',
+        'COLS, ROWS = 135, 160',
+        'SWELL = (2, 47)',
+        'FOAM = " .:~+ox008@"',
+        '',
+        '',
+        'def waves(t):',
+        '    t %= SECONDS',
+        '    edge, v = drift(t, SWELL)',
+        '    chars, rgb = beach(t, edge)',
+        '    surf = sea(t, edge, v, FOAM, SWELL)',
+        '    wet = surf.letters != 32',
+        '    chars[wet] = surf.letters[wet]',
+        '    rgb[wet] = surf.rgb[wet]',
+        '    return chars, rgb'
+      ];
+
+      function escapeHtml(s) {
+        return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      }
+
+      function highlightPython(line) {
+        if (!line) return "";
+        // Tokenize strings, keywords, numbers, identifiers, operators
+        const tokenRe = /("[^"]*")|\b(from|import|def|return)\b|\b(FPS|SECONDS|COLS|ROWS|SWELL|FOAM)\b|\b(\d+)\b|\b(waves|beach|drift|sea)\b|([=,%()[\]!:]+)/g;
+        let out = "";
+        let last = 0;
+        let m;
+        while ((m = tokenRe.exec(line)) !== null) {
+          if (m.index > last) {
+            out += `<span class="tok-id">${escapeHtml(line.slice(last, m.index))}</span>`;
+          }
+          if (m[1]) out += `<span class="tok-str">${escapeHtml(m[1])}</span>`;
+          else if (m[2]) out += `<span class="tok-kw">${escapeHtml(m[2])}</span>`;
+          else if (m[3]) out += `<span class="tok-const">${escapeHtml(m[3])}</span>`;
+          else if (m[4]) out += `<span class="tok-num">${escapeHtml(m[4])}</span>`;
+          else if (m[5]) out += `<span class="tok-def">${escapeHtml(m[5])}</span>`;
+          else if (m[6]) out += `<span class="tok-op">${escapeHtml(m[6])}</span>`;
+          last = tokenRe.lastIndex;
+        }
+        if (last < line.length) {
+          out += `<span class="tok-id">${escapeHtml(line.slice(last))}</span>`;
+        }
+        return out;
+      }
+
+      let codeCharProgress = 0;
+      const totalCodeChars = CODE_LINES.reduce((sum, l) => sum + l.length + 1, 0);
+      let codePauseTimer = 0;
+
+      function renderCode(dt) {
+        if (state.cinema) return;
+
+        if (codeCharProgress < totalCodeChars) {
+          codeCharProgress += dt * 31; // smooth lively typing speed
+        } else {
+          codePauseTimer += dt;
+          if (codePauseTimer > 4.2) {
+            codeCharProgress = 0;
+            codePauseTimer = 0;
+          }
+        }
+
+        let remaining = Math.floor(codeCharProgress);
+        let html = "";
+        let cursorPlaced = false;
+
+        for (let i = 0; i < CODE_LINES.length; i++) {
+          const line = CODE_LINES[i];
+          if (remaining < 0) break;
+
+          let shown;
+          if (remaining >= line.length) {
+            shown = line;
+            remaining -= line.length + 1;
+          } else {
+            shown = line.slice(0, remaining);
+            remaining = -1;
+          }
+
+          const needsCursor = !cursorPlaced && (remaining < 0 || (i === CODE_LINES.length - 1 && codeCharProgress >= totalCodeChars));
+          if (needsCursor) cursorPlaced = true;
+
+          html += `<div class="code-line"><span class="line-num">${i + 1}</span><span class="line-code">${highlightPython(shown)}${needsCursor ? '<span class="cursor"></span>' : ""}</span></div>`;
+        }
+
+        codeBody.innerHTML = html;
+        codeBody.scrollTop = codeBody.scrollHeight;
+      }
+
+      btnReplay.addEventListener("click", () => {
+        codeCharProgress = 0;
+        codePauseTimer = 0;
+      });
+
+      // Main ASCII Ocean Renderer
+      function renderFrame(t) {
+        const pal = PALETTES[state.palette];
+        const w = viewW;
+        const h = viewH;
+
+        crispCtx.save();
+        crispCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        crispCtx.fillStyle = "#000000";
+        crispCtx.fillRect(0, 0, w, h);
+
+        const fontSize = Math.round(cellH * 0.94 * 10) / 10;
+        crispCtx.font = `700 ${fontSize}px "JetBrains Mono", "Fira Code", Consolas, monospace`;
+        crispCtx.textBaseline = "middle";
+        crispCtx.textAlign = "center";
+
+        // Shore orientation vector (diagonal bottom-left -> top-right by default)
+        const rad = (state.angleDeg * Math.PI) / 180;
+        const nx = Math.cos(rad);
+        const ny = Math.sin(rad);
+        // Tangent along shoreline
+        const tx = -ny;
+        const ty = nx;
+
+        // Loop-harmonized wave phase
+        const omega = (Math.PI * 2) / LOOP_SECONDS;
+        const phase = t * omega;
+
+        // Clean expired ripples
+        for (let i = ripples.length - 1; i >= 0; i--) {
+          if (t - ripples[i].born > 4.2) ripples.splice(i, 1);
+        }
+
+        const aspect = w / h;
+
+        for (let r = 0; r < rows; r++) {
+          const v = (r + 0.5) / rows;
+          const py = v * h;
+
+          for (let c = 0; c < cols; c++) {
+            const u = (c + 0.5) / cols;
+            const px = u * w;
+
+            // Aspect-corrected centered coordinates
+            const cx = (u - 0.5) * aspect;
+            const cy = v - 0.5;
+
+            // Soft vignette matching the reel's deep black outer corners
+            const vx = (u - 0.5) * 1.98;
+            const vy = (v - 0.5) * 1.92;
+            const cornerDist = Math.sqrt(vx * vx + vy * vy);
+            const vignette = clamp(1.16 - smoothstep(0.58, 1.32, cornerDist), 0.0, 1.0);
+            if (vignette < 0.05) continue;
+
+            // Shore coordinate: negative = open sea (upper-left), positive = beach (lower-right)
+            const sRaw = cx * nx + cy * ny;
+            const aRaw = cx * tx + cy * ty;
+
+            // Natural curved coastline warp (organic jagged scalloped fingers like the reel)
+            const coastWarp =
+              (fbm(aRaw * 3.1 + 1.3, 0.4 + Math.sin(phase) * 0.22) - 0.5) * 0.24 +
+              (fbm(aRaw * 7.8 - 2.1, Math.cos(phase) * 0.35 + 1.7) - 0.5) * 0.095 +
+              Math.sin(aRaw * 6.4 + 0.6) * 0.032;
+
+            // Asymmetric swash/backwash surge (fast forward push, slow graceful retreat)
+            const surgeBase = Math.sin(phase * 2.0 + aRaw * 1.65) + 0.38 * Math.sin(phase * 4.0 + aRaw * 2.7 - 0.9);
+            const edge = 0.02 + coastWarp + surgeBase * 0.068;
+
+            // Interactive ripples
+            let rippleWave = 0;
+            let rippleFoam = 0;
+            for (let i = 0; i < ripples.length; i++) {
+              const rp = ripples[i];
+              const age = t - rp.born;
+              const du = (u - rp.u) * aspect;
+              const dv = v - rp.v;
+              const dist = Math.sqrt(du * du + dv * dv);
+              const front = age * 0.24;
+              const ring = Math.exp(-Math.pow((dist - front) * 26, 2));
+              const osc = Math.sin((dist - front) * 54);
+              const decay = Math.exp(-age * 1.15) * rp.power;
+              rippleWave += ring * osc * decay * 0.45;
+              rippleFoam += Math.max(0, ring * decay) * 0.9;
+            }
+
+            // Distance from dynamic shoreline edge (> 0 means sand/beach, < 0 means sea/water)
+            const distFromEdge = sRaw - edge;
+
+            // High-water mark for wet sand gloss
+            const wetLine = distFromEdge;
+
+            // Incoming rolling wave trains on the sea side
+            let char = " ";
+            let cr = 0, cg = 0, cb = 0;
+
+            if (distFromEdge > 0.008) {
+              // === BEACH / SAND ===
+              const sandDist = distFromEdge;
+              const grain = fbm(cx * 24.0 + 3.1, cy * 24.0 + 7.4);
+              const fine = hash2(c * 1.37, r * 1.91);
+              const dryFactor = smoothstep(0.01, 0.28, sandDist);
+
+              // Blend wet -> mid -> dry warm golden amber (vivid & glowing like the reel)
+              const wetCol = mixRgb(pal.wetSand, pal.midSand, smoothstep(0.0, 0.12, sandDist));
+              let sandCol = mixRgb(wetCol, pal.drySand, dryFactor * (0.55 + grain * 0.45));
+
+              // Rich warm stippled beach dots + twinkling bright gold grains
+              const sparkle = fine > 0.91 ? 1.28 : fine > 0.62 ? 0.82 : 0.42;
+              sandCol = mixRgb(sandCol, pal.sandGlint, fine > 0.91 ? 0.58 : fine > 0.72 ? 0.18 : 0.0);
+
+              // Subtle darkening right next to the wet shoreline, fading gently at far corner
+              const edgeShade = 0.58 + 0.42 * smoothstep(0.008, 0.10, sandDist);
+              const sandVig = clamp(1.22 - smoothstep(0.48, 1.28, cornerDist), 0.0, 1.0);
+              const intensity = clamp((0.36 + grain * 0.68) * sparkle * edgeShade * sandVig + rippleFoam * 0.25, 0, 1.0);
+
+              // Pick sand ASCII char (dense warm stippling like the reel)
+              const sIdx = Math.min(
+                SAND_CHARS.length - 1,
+                Math.floor((grain * 0.6 + fine * 0.4) * SAND_CHARS.length)
+              );
+              char = fine > 0.90 ? ":" : fine > 0.74 ? "+" : fine > 0.42 ? "." : SAND_CHARS[sIdx];
+              if (intensity < 0.06 || char === " ") continue;
+
+              // If a user clicks directly on the sand, add a splash tint
+              if (rippleFoam > 0.15) {
+                sandCol = mixRgb(sandCol, pal.foamTint, clamp(rippleFoam * 0.55, 0, 0.7));
+                char = FOAM[Math.min(FOAM.length - 1, Math.floor(2 + rippleFoam * 5))];
+              }
+
+              cr = (sandCol[0] * intensity) | 0;
+              cg = (sandCol[1] * intensity) | 0;
+              cb = (sandCol[2] * intensity) | 0;
+            } else {
+              // === SEA, BREAKING WAVES & FOAM ===
+              const seaDepth = -distFromEdge; // 0 at shore -> increases out to sea
+
+              // 3 rolling wave fronts approaching diagonally toward the shore
+              const waveCoord = seaDepth * 15.5 + phase * 2.0 + Math.sin(aRaw * 4.8 + phase) * 0.85;
+              const swell1 = Math.pow(0.5 + 0.5 * Math.sin(waveCoord), 2.1);
+              const swell2 = Math.pow(0.5 + 0.5 * Math.sin(waveCoord * 1.9 + aRaw * 5.6 - 1.2), 2.8);
+              const noiseWarp = fbm(cx * 11.5 + Math.cos(phase) * 0.52, cy * 11.5 + Math.sin(phase) * 0.52);
+
+              // Cellular lacy foam texture (strongest near breaking crests & swash lip)
+              const laceTex = lace(
+                (cx + nx * t * 0.04) * 16.5 + noiseWarp * 2.3,
+                (cy + ny * t * 0.04) * 16.5 + noiseWarp * 2.3
+              );
+              const micro = hash2(c * 2.13 + Math.floor(t * 2) * 0.01, r * 2.71);
+
+              // Organic broken swash lip (NOT a solid straight white wall!)
+              const lipEdge = 0.02 + (noiseWarp - 0.5) * 0.055;
+              const lip = Math.exp(-Math.pow((seaDepth - lipEdge) * 28, 2)) * (0.48 + 0.72 * laceTex + 0.25 * noiseWarp);
+
+              // Secondary breaking roller band
+              const rollerBand = Math.exp(-Math.pow((seaDepth - 0.145 - Math.sin(phase * 2.0 + aRaw * 2.5) * 0.038) * 11, 2));
+              const rollerFoam = rollerBand * smoothstep(0.26, 0.85, swell1 * 0.65 + laceTex * 0.72);
+
+              // Trailing lace foam zone between shore and outer breaker
+              const surfZone = smoothstep(0.52, 0.01, seaDepth);
+              const foamDensity = clamp(
+                (lip * 1.18 +
+                  rollerFoam * 1.12 +
+                  surfZone * laceTex * 0.92 +
+                  swell1 * surfZone * 0.44 +
+                  swell2 * 0.28 +
+                  rippleFoam * 0.95 +
+                  rippleWave * 0.35) *
+                  state.foam *
+                  (0.76 + noiseWarp * 0.42),
+                0,
+                1.28
+              );
+
+              // Deep sea base color -> glowing cyan/teal near shore -> icy white foam crest
+              let seaCol = mixRgb(pal.shallowSea, pal.midSea, smoothstep(0.05, 0.36, seaDepth));
+              seaCol = mixRgb(seaCol, pal.deepSea, smoothstep(0.30, 0.76, seaDepth));
+
+              // Rich cyan/teal midtones before pushing to pure icy white at peak foam
+              seaCol = mixRgb(seaCol, pal.foamTint, clamp(foamDensity * 0.62 + swell1 * 0.24, 0, 1));
+              const whiteAmount = smoothstep(0.70, 1.14, foamDensity);
+              seaCol = mixRgb(seaCol, pal.foamCore, whiteAmount);
+
+              // Brightness modulation so deep sea glows softly teal/navy & whitecaps pop
+              const baseBright = 0.28 + 0.56 * surfZone + swell1 * 0.40 + swell2 * 0.18;
+              const bright = clamp((baseBright * 0.68 + foamDensity * 0.60) * vignette, 0, 1.0);
+
+              // Map luminance to exact ASCII ramp: " .:~+ox008@"
+              const glyphVal = clamp(
+                foamDensity * 0.72 + (swell1 * 0.22 + noiseWarp * 0.16) * surfZone + micro * 0.06 - (seaDepth * 0.22),
+                0,
+                0.999
+              );
+              const idx = Math.floor(glyphVal * FOAM.length);
+              char = FOAM[idx];
+
+              if (char === " " || bright < 0.05) continue;
+
+              cr = (seaCol[0] * bright) | 0;
+              cg = (seaCol[1] * bright) | 0;
+              cb = (seaCol[2] * bright) | 0;
+            }
+
+            crispCtx.fillStyle = `rgb(${cr},${cg},${cb})`;
+            crispCtx.fillText(char, px, py);
+          }
+        }
+
+        // Crisp subtle edge vignette
+        const vigGrad = crispCtx.createRadialGradient(w * 0.48, h * 0.48, Math.min(w, h) * 0.18, w * 0.5, h * 0.5, Math.max(w, h) * 0.74);
+        vigGrad.addColorStop(0, "rgba(0,0,0,0)");
+        vigGrad.addColorStop(1, "rgba(0,0,0,0.48)");
+        crispCtx.fillStyle = vigGrad;
+        crispCtx.fillRect(0, 0, w, h);
+        crispCtx.restore();
+
+        // Downscale & compose onto main canvas with luminous additive bloom
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 1. Base crisp ASCII
+        ctx.drawImage(crispCanvas, 0, 0);
+
+        // 2. Soft dreamy glow halo (downscaled + blurred additive pass)
+        if (state.glow > 0.02) {
+          glowCtx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
+          glowCtx.filter = "blur(5px)";
+          glowCtx.drawImage(crispCanvas, 0, 0, glowCanvas.width, glowCanvas.height);
+          glowCtx.filter = "none";
+
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = clamp(state.glow * 0.62, 0, 0.9);
+          ctx.drawImage(glowCanvas, 0, 0, canvas.width, canvas.height);
+          ctx.globalAlpha = clamp(state.glow * 0.28, 0, 0.45);
+          ctx.drawImage(glowCanvas, 0, 0, canvas.width, canvas.height);
+          ctx.globalCompositeOperation = "source-over";
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
+
+      // Animation Loop with FPS counter
+      let lastTime = performance.now();
+      let fpsFrames = 0;
+      let fpsAccum = 0;
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+
+        if (!state.paused) {
+          state.simTime += dt * state.speed;
+          renderCode(dt);
+        }
+
+        renderFrame(state.simTime);
+
+        fpsFrames++;
+        fpsAccum += dt;
+        if (fpsAccum >= 0.6) {
+          const fps = Math.round(fpsFrames / fpsAccum);
+          fpsLabel.textContent = `${fps} FPS`;
+          fpsFrames = 0;
+          fpsAccum = 0;
+        }
+
+        requestAnimationFrame(tick);
+      }
+
+      // Auto-fade hint badge after a few seconds
+      setTimeout(() => hintBadge.classList.add("hide"), 5200);
+
+      resize();
+      renderCode(0.1);
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

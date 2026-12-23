@@ -1,0 +1,5 @@
+__pycache__/
+*.py[cod]
+_ocean_audio.wav
+.DS_Store
+Thumbs.db
